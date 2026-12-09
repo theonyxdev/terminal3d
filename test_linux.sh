@@ -6,11 +6,18 @@
 set -u
 cd "$(dirname "$0")"
 BIN="${1:-./target/x86_64-unknown-linux-musl/release/terminal3d}"
+# Ubuntu 26.04's uutils timeout can return 130 on Ctrl+C even when the child
+# restores the terminal and exits 0. Prefer GNU timeout to check the child's status.
+TIMEOUT="$(command -v gnutimeout || command -v timeout)" || {
+  echo "FAIL: timeout not found"
+  exit 1
+}
+"$TIMEOUT" --version | head -1
 echo "binary: $BIN"; file "$BIN" 2>/dev/null || true
 fail=0
 for mode in --chars --color; do
   LOG=$(mktemp)
-  script -qec "timeout -s INT 1.5 $BIN $mode; echo RC=\$?" "$LOG" >/dev/null
+  script -qec "\"$TIMEOUT\" -s INT 1.5 $BIN $mode; echo RC=\$?" "$LOG" >/dev/null
   frames=$(grep -ao $'\x1b\\[H' "$LOG" | wc -l)
   blocks=$(grep -ao $'\xe2\x96\x80' "$LOG" | wc -l)
   colours=$(grep -ao $'\x1b\\[38;2;' "$LOG" | wc -l)
@@ -32,7 +39,7 @@ done
 LOG=$(mktemp)
 { sleep 1; printf '	'; sleep 0.5; printf 'o'; sleep 0.3; for c in m o d e l s / p y r a m i d . o b j; do printf %s "$c"; sleep 0.02; done; printf '
 '; sleep 0.8; printf 'q'; sleep 1; } |
-  script -qec "stty cols 120 rows 40; timeout --foreground 10 $BIN; echo RC=\$?; stty -a | grep -o -- '-\?icanon' | head -1" "$LOG" >/dev/null
+  script -qec "stty cols 120 rows 40; \"$TIMEOUT\" --foreground 10 $BIN; echo RC=\$?; stty -a | grep -o -- '-\?icanon' | head -1" "$LOG" >/dev/null
 frames=$(grep -ao $'\e\[?2026h' "$LOG" | wc -l)   # every frame starts with it, even when only a few cells changed
 sphere=$(grep -ac '▶ 2 sphere' "$LOG")   # the panel marks the current model
 loaded=$(grep -ac 'loaded pyramid: 6 triangles' "$LOG")
@@ -50,7 +57,7 @@ rm -f "$LOG"
 # Ctrl+C in the engine window: the signal handler must give the screen and the keyboard back too.
 LOG=$(mktemp)
 { sleep 1; printf ''; sleep 1; } |
-  script -qec "stty cols 120 rows 40; timeout --foreground 10 $BIN; echo RC=\$?; stty -a | grep -o -- '-\?icanon' | head -1" "$LOG" >/dev/null
+  script -qec "stty cols 120 rows 40; \"$TIMEOUT\" --foreground 10 $BIN; echo RC=\$?; stty -a | grep -o -- '-\?icanon' | head -1" "$LOG" >/dev/null
 back=$(tail -c 600 "$LOG" | grep -ac $'\[?1049l')
 rc=$(grep -ao 'RC=[0-9]*' "$LOG" | tail -1)
 canon=$(grep -ao -- '-\?icanon' "$LOG" | tail -1)
