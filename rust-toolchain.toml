@@ -1,0 +1,5 @@
+# The same compiler that built and checked v0.1.0 by hand, so CI builds the same program.
+[toolchain]
+channel = "1.99.0"
+components = ["clippy"]
+targets = ["x86_64-unknown-linux-musl"]

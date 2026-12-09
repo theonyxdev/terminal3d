@@ -1,0 +1,104 @@
+# Builds and checks Terminal3D on every push and pull request.
+# Only on main, and only when Cargo.toml has a version that has no release yet, it publishes a release,
+# and only with the archives that were checked: build -> check binaries -> pack -> check the packed archives
+# on Windows and Linux -> release those same files. If any check fails, nothing is published.
+name: build and release
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show active-toolchain
+      - run: cargo clippy --release -- -D warnings
+      - run: cargo build --release
+      - name: frames match the checked build
+        shell: bash
+        run: bash check_frames.sh target/release/terminal3d.exe
+      - uses: actions/upload-artifact@v4
+        with: {name: bin-windows, path: target/release/terminal3d.exe, if-no-files-found: error}
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add x86_64-unknown-linux-musl
+      - run: cargo clippy --release --target x86_64-unknown-linux-musl -- -D warnings
+      - run: cargo build --release --target x86_64-unknown-linux-musl
+      - name: static binary
+        run: file target/x86_64-unknown-linux-musl/release/terminal3d | grep -q 'static'
+      - name: frames match the checked build
+        run: bash check_frames.sh target/x86_64-unknown-linux-musl/release/terminal3d
+      - name: runs in a terminal, colours, Ctrl+C
+        run: bash test_linux.sh target/x86_64-unknown-linux-musl/release/terminal3d
+      - uses: actions/upload-artifact@v4
+        with: {name: bin-linux, path: target/x86_64-unknown-linux-musl/release/terminal3d, if-no-files-found: error}
+
+  pack:
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: bin-windows, path: target/release}
+      - uses: actions/download-artifact@v4
+        with: {name: bin-linux, path: target/x86_64-unknown-linux-musl/release}
+      - run: python3 package_release.py
+      - uses: actions/upload-artifact@v4
+        with: {name: dist, path: dist/, if-no-files-found: error}
+
+  check-linux-archive:
+    needs: pack
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: dist, path: dist}
+      - run: cd dist && sha256sum -c SHA256SUMS.txt
+      - run: bash test_linux_release.sh
+
+  check-windows-archive:
+    needs: pack
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: dist, path: dist}
+      - name: unpack the zip in a clean folder and check it
+        shell: bash
+        run: |
+          cd dist && sha256sum -c SHA256SUMS.txt && cd ..
+          T=$(mktemp -d)
+          unzip -q dist/terminal3d-v*-windows-x86_64.zip -d "$T"
+          ls "$T"/terminal3d-v*-windows-x86_64
+          bash check_frames.sh "$(ls "$T"/terminal3d-v*-windows-x86_64/terminal3d.exe)"
+
+  release:
+    needs: [check-linux-archive, check-windows-archive]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: dist, path: dist}
+      - name: release this version if it is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "v$VERSION is already released; bump the version in Cargo.toml to release again."
+            exit 0
+          fi
+          gh release create "v$VERSION" dist/* --target "$GITHUB_SHA" --title "Terminal3D v$VERSION" \
+            --notes "Готовые сборки для Windows (x64) и Linux (x86_64, статическая). Как запустить: README. Проверено в CI: кадры совпадают с версией, проверенной вручную в Windows Terminal и Linux; сборка Linux запущена в терминале. Контрольные суммы: SHA256SUMS.txt."
