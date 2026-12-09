@@ -1,0 +1,13 @@
+[package]
+name = "terminal3d"
+version = "0.1.0"
+edition = "2024"
+description = "Terminal3D: 3D graphics in a plain terminal, printed only with characters. No dependencies."
+license = "MIT"
+
+[dependencies]
+
+[profile.release]
+strip = true      # smaller download
+lto = true
+codegen-units = 1
