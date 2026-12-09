@@ -18,7 +18,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup show active-toolchain
-      - run: cargo clippy --release -- -D warnings
+      - run: cargo clippy --release --all-targets -- -D warnings
+      - run: cargo test --release
       - run: cargo build --release
       - name: frames match the checked build
         shell: bash
@@ -31,13 +32,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup target add x86_64-unknown-linux-musl
-      - run: cargo clippy --release --target x86_64-unknown-linux-musl -- -D warnings
+      - run: cargo clippy --release --all-targets --target x86_64-unknown-linux-musl -- -D warnings
+      - run: cargo test --release --target x86_64-unknown-linux-musl
       - run: cargo build --release --target x86_64-unknown-linux-musl
       - name: static binary
         run: file target/x86_64-unknown-linux-musl/release/terminal3d | grep -q 'static'
       - name: frames match the checked build
         run: bash check_frames.sh target/x86_64-unknown-linux-musl/release/terminal3d
-      - name: runs in a terminal, colours, Ctrl+C
+      - name: runs in a terminal; classic cube, engine window, keys, .obj, q and Ctrl+C
         run: bash test_linux.sh target/x86_64-unknown-linux-musl/release/terminal3d
       - uses: actions/upload-artifact@v4
         with: {name: bin-linux, path: target/x86_64-unknown-linux-musl/release/terminal3d, if-no-files-found: error}

@@ -1,8 +1,8 @@
 [package]
 name = "terminal3d"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
-description = "Terminal3D: 3D graphics in a plain terminal, printed only with characters. No dependencies."
+description = "Terminal3D: a 3D engine for a plain terminal, printed only with characters. Loads .obj models. No dependencies."
 license = "MIT"
 
 [dependencies]
